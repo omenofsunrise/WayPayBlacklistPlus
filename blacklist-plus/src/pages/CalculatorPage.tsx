@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import html2canvas from 'html2canvas';
 import { PDFDocument } from 'pdf-lib';
 import styled, { css } from 'styled-components';
-import { CustomCalendar, CustomInput, CustomSelect, CustomTitle } from 'waypay_react_library';
+import { CustomInput, CustomSelect, CustomTitle } from 'waypay_react_library';
 
 // ==================== ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ====================
 
@@ -102,6 +102,7 @@ const CalculatorPage = () => {
   const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
   const [isModeMenuOpen, setIsModeMenuOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const [exportFormat, setExportFormat] = useState<'pdf' | 'word'>('pdf');
   const modeButtonRef = useRef<HTMLButtonElement | null>(null);
   const modeMenuRef = useRef<HTMLDivElement | null>(null);
   const exportRef = useRef<HTMLDivElement | null>(null);
@@ -113,6 +114,13 @@ const CalculatorPage = () => {
   const [displayInitial, setDisplayInitial] = useState(
     initialFormData.initial ? formatMoney(initialFormData.initial) : '',
   );
+  const [displayInitialPercent, setDisplayInitialPercent] = useState(() => {
+    const amount = Number(initialFormData.amount) || 0;
+    const initial = Number(initialFormData.initial) || 0;
+    return amount > 0 && initial > 0
+      ? ((initial / amount) * 100).toFixed(2).replace(/\.?0+$/, '')
+      : '';
+  });
 
   const [results, setResults] = useState({
     monthlyPayment: '0',
@@ -170,6 +178,12 @@ const CalculatorPage = () => {
     if (name === 'amount') {
       const numericValue = parseMoney(value);
       setDisplayAmount(formatMoney(numericValue.toString()));
+      const initial = Number(formData.initial) || 0;
+      setDisplayInitialPercent(
+        numericValue > 0 && initial > 0
+          ? ((initial / numericValue) * 100).toFixed(2).replace(/\.?0+$/, '')
+          : '',
+      );
       setFormData(prev => ({
         ...prev,
         [name]: numericValue.toString()
@@ -177,10 +191,25 @@ const CalculatorPage = () => {
     } else if (name === 'initial') {
       const numericValue = parseMoney(value);
       setDisplayInitial(formatMoney(numericValue.toString()));
+      const amount = Number(formData.amount) || 0;
+      setDisplayInitialPercent(
+        amount > 0 && numericValue > 0
+          ? ((numericValue / amount) * 100).toFixed(2).replace(/\.?0+$/, '')
+          : '',
+      );
       setFormData(prev => ({
         ...prev,
         [name]: numericValue.toString()
       }));
+    } else if (name === 'initialPercent') {
+      const decimalValue = value.replace(/[^0-9.,]/g, '').replace(',', '.');
+      if (decimalValue.split('.')[1]?.length > 2) return;
+      const percentValue = Math.min(Number(decimalValue) || 0, 100);
+      const amount = Number(formData.amount) || 0;
+      const initial = amount * percentValue / 100;
+      setDisplayInitialPercent(decimalValue === '' ? '' : String(percentValue));
+      setDisplayInitial(initial > 0 ? formatMoney(initial.toFixed(0)) : '');
+      setFormData(prev => ({ ...prev, initial: initial.toString() }));
     } else if (name === 'percent') {
       const decimalValue = value.replace(/[^0-9.,]/g, '').replace(',', '.');
       const parts = decimalValue.split('.');
@@ -203,13 +232,6 @@ const CalculatorPage = () => {
     setFormData(prev => ({
       ...prev,
       round: value,
-    }));
-  };
-
-  const handleDateChange = (dateString: string) => {
-    setFormData(prev => ({
-      ...prev,
-      startDate: dateString
     }));
   };
 
@@ -317,6 +339,38 @@ const CalculatorPage = () => {
     }
   };
 
+  const handleExportWord = async () => {
+    if (isExporting) return;
+    setIsExporting(true);
+    try {
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>Расчёт рассрочки</title></head><body>
+        <h1>Расчёт рассрочки</h1>
+        <p><b>Дата формирования:</b> ${new Date().toLocaleDateString('ru-RU')}</p>
+        <h2>Входные данные</h2>
+        <p><b>Сумма рассрочки:</b> ${displayAmount || '0'} ₽</p>
+        <p><b>Первоначальный взнос:</b> ${displayInitial || '0'} ₽ (${displayInitialPercent || '0'}%)</p>
+        <p><b>Количество месяцев:</b> ${formData.months || '0'}</p>
+        <p><b>Надбавка:</b> ${formData.percent || '0'}%</p>
+        <h2>Результаты расчёта</h2>
+        <p><b>Общая сумма:</b> ${results.totalAmount} ₽</p>
+        <p><b>Сумма долга:</b> ${results.totalDebt} ₽</p>
+        <p><b>Ежемесячный платёж:</b> ${results.monthlyPayment} ₽</p>
+        <p><b>Переплата:</b> ${results.overpayment} ₽</p>
+        <p><b>Последний месяц оплаты:</b> ${results.lastPaymentMonth}</p>
+      </body></html>`;
+      const blob = new Blob(['\ufeff', html], { type: 'application/msword;charset=utf-8' });
+      downloadBlob(
+        blob,
+        `WayPay-raschet-${new Date().toLocaleDateString('ru-RU').replace(/\./g, '-')}.doc`,
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExport = () =>
+    exportFormat === 'word' ? handleExportWord() : handleExportPdf();
+
   const handleReset = () => {
     const defaultForm = getDefaultFormData();
     setFormData({
@@ -330,6 +384,7 @@ const CalculatorPage = () => {
     });
     setDisplayAmount('');
     setDisplayInitial('');
+    setDisplayInitialPercent('');
     setSelectedMode('standard');
   };
 
@@ -389,7 +444,7 @@ const CalculatorPage = () => {
       const monthlyPayment = finalTotalDebt / months;
       const finalMonthlyPayment = shouldRound ? roundUp(monthlyPayment, round) : monthlyPayment;
 
-      const lastPaymentDate = new Date(formData.startDate);
+      const lastPaymentDate = getNextMonthDate();
       lastPaymentDate.setMonth(lastPaymentDate.getMonth() + months - 1);
       const lastPaymentMonth = lastPaymentDate.toLocaleDateString('ru-RU', {
         month: 'long',
@@ -444,10 +499,18 @@ const CalculatorPage = () => {
                     customPlaceholder="Режим расчета"
                   />
                 </SelectWrapper>
+                <FormatSelect
+                  aria-label="Формат документа"
+                  value={exportFormat}
+                  onChange={event => setExportFormat(event.target.value as 'pdf' | 'word')}
+                >
+                  <option value="pdf">PDF</option>
+                  <option value="word">Word</option>
+                </FormatSelect>
                 <IconButton
                   type="button"
-                  aria-label="Экспорт в PDF"
-                  onClick={handleExportPdf}
+                  aria-label={`Экспорт в ${exportFormat === 'pdf' ? 'PDF' : 'Word'}`}
+                  onClick={handleExport}
                   disabled={isExporting}
                 >
                   <IconShare />
@@ -459,6 +522,14 @@ const CalculatorPage = () => {
             </DesktopOnly>
             <MobileOnly>
               <MobileActions>
+                <FormatSelect
+                  aria-label="Формат документа"
+                  value={exportFormat}
+                  onChange={event => setExportFormat(event.target.value as 'pdf' | 'word')}
+                >
+                  <option value="pdf">PDF</option>
+                  <option value="word">Word</option>
+                </FormatSelect>
                 <IconButton
                   ref={modeButtonRef}
                   type="button"
@@ -469,8 +540,8 @@ const CalculatorPage = () => {
                 </IconButton>
                 <IconButton
                   type="button"
-                  aria-label="Экспорт в PDF"
-                  onClick={handleExportPdf}
+                  aria-label={`Экспорт в ${exportFormat === 'pdf' ? 'PDF' : 'Word'}`}
+                  onClick={handleExport}
                   disabled={isExporting}
                 >
                   <IconShare />
@@ -519,26 +590,29 @@ const CalculatorPage = () => {
                   </FloatingField>
                 </InputGroup>
                 <InputGroup>
-                  <FloatingField $hasValue={Boolean(displayInitial)}>
-                    <FloatingLabel>Первоначальный взнос, ₽</FloatingLabel>
+                  <FloatingField $hasValue={Boolean(displayInitialPercent)}>
+                    <FloatingLabel>Первоначальный взнос, %</FloatingLabel>
                     <CustomInput
-                      name="initial"
-                      placeholder="Первоначальный взнос, ₽"
+                      name="initialPercent"
+                      placeholder="Первоначальный взнос, %"
                       data-numeric="true"
-                      inputMode="numeric"
-                      pattern="[0-9]*"
-                      value={displayInitial}
+                      inputMode="decimal"
+                      value={displayInitialPercent}
                       onChange={handleInputChange}
                     />
                   </FloatingField>
                 </InputGroup>
                 <InputGroup>
-                  <FloatingField $hasValue={Boolean(formData.startDate)}>
-                    <FloatingLabel>Начало выплат</FloatingLabel>
-                    <CustomCalendar
-                      value={formData.startDate}
-                      onChange={handleDateChange}
-                      placeholder="Начало выплат"
+                  <FloatingField $hasValue={Boolean(displayInitial)}>
+                    <FloatingLabel>Сумма первого взноса, ₽</FloatingLabel>
+                    <CustomInput
+                      name="initial"
+                      placeholder="Сумма первого взноса, ₽"
+                      data-numeric="true"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={displayInitial}
+                      onChange={handleInputChange}
                     />
                   </FloatingField>
                 </InputGroup>
@@ -620,11 +694,24 @@ const CalculatorPage = () => {
 
                 <InputRow>
                   <InputGroup>
+                    <FloatingField $hasValue={Boolean(displayInitialPercent)}>
+                      <FloatingLabel>Первоначальный взнос, %</FloatingLabel>
+                      <CustomInput
+                        name="initialPercent"
+                        placeholder="Первоначальный взнос, %"
+                        data-numeric="true"
+                        inputMode="decimal"
+                        value={displayInitialPercent}
+                        onChange={handleInputChange}
+                      />
+                    </FloatingField>
+                  </InputGroup>
+                  <InputGroup>
                     <FloatingField $hasValue={Boolean(displayInitial)}>
-                      <FloatingLabel>Первоначальный взнос, ₽</FloatingLabel>
+                      <FloatingLabel>Сумма первого взноса, ₽</FloatingLabel>
                       <CustomInput
                         name="initial"
-                        placeholder="Первоначальный взнос, ₽"
+                        placeholder="Сумма первого взноса, ₽"
                         data-numeric="true"
                         inputMode="numeric"
                         pattern="[0-9]*"
@@ -633,6 +720,9 @@ const CalculatorPage = () => {
                       />
                     </FloatingField>
                   </InputGroup>
+                </InputRow>
+
+                <InputRow>
                   <InputGroup>
                     <FloatingField $hasValue={Boolean(formData.percent)}>
                       <FloatingLabel>
@@ -658,16 +748,6 @@ const CalculatorPage = () => {
                 </InputRow>
 
                 <InputRow $compactOnMobile>
-                  <InputGroup>
-                    <FloatingField $hasValue={Boolean(formData.startDate)}>
-                      <FloatingLabel>Начало выплат</FloatingLabel>
-                      <CustomCalendar
-                        value={formData.startDate}
-                        onChange={handleDateChange}
-                        placeholder="Начало выплат"
-                      />
-                    </FloatingField>
-                  </InputGroup>
                   <InputGroup>
                     <FloatingField $hasValue={Boolean(formData.round)}>
                       <FloatingLabel>Округлять до, ₽</FloatingLabel>
@@ -716,7 +796,7 @@ const CalculatorPage = () => {
                 <ResultValue>
                   {results.lastPaymentMonth && !results.lastPaymentMonth.includes('Invalid') 
                     ? results.lastPaymentMonth 
-                    : 'Выбирете дату'}
+                    : '—'}
                 </ResultValue>
               </ResultItem>
               <RatioBar>
@@ -874,6 +954,24 @@ const SelectWrapper = styled.div`
 
   @media (max-width: 480px) {
     min-width: 100%;
+  }
+`;
+
+const FormatSelect = styled.select`
+  height: 36px;
+  padding: 0 26px 0 10px;
+  border: 1px solid #d9dee5;
+  border-radius: 8px;
+  background: #fff;
+  color: #374151;
+  font: inherit;
+  cursor: pointer;
+
+  @media (max-width: 768px) {
+    width: 70px;
+    height: 32px;
+    padding-left: 6px;
+    font-size: 12px;
   }
 `;
 
