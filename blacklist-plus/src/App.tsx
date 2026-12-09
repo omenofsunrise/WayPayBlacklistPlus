@@ -14,7 +14,6 @@ import FormattedCatalogPage from "./pages/FormattedCatalogPage";
 import { NotModeratedMessage } from "./components/Moderation";
 import type { TariffType } from "./api/Subscription/subscription";
 import { subscriptionService } from "./api/Subscription/SubscriptionService";
-import SubscriptionPage from "./pages/SubscriptionPage";
 import SubscriptionPendingPage from "./components/subscribe/SubscriptionPending";
 import ProfileHeader from "./components/subscribe/ProfileHeader";
 import { Notifications } from "./components/Notifications/Notifications";
@@ -24,6 +23,33 @@ import PrivacyModal from "./components/PrivacyModal";
 import NotificationsPage from "./pages/NotificationsPage";
 import MaintenancePage from "./pages/MaintenancePage";
 import { isTestUserId } from "./utils/testUser";
+
+const BILLING_URL = import.meta.env.VITE_BILLING_URL || "https://waypay.one/billing";
+
+const BillingRedirect = () => {
+  const [redirectUrl] = useState(() => {
+    const url = new URL(BILLING_URL, window.location.origin);
+    url.searchParams.set("product", "BlacklistPlus");
+    url.searchParams.set("source", "blacklist-plus");
+    url.searchParams.set("returnUrl", window.location.href);
+    return url.toString();
+  });
+
+  useEffect(() => {
+    window.location.replace(redirectUrl);
+  }, [redirectUrl]);
+
+  return (
+    <div className="billing-redirect">
+      <div className="billing-redirect__card">
+        <div className="billing-redirect__spinner" />
+        <h1>Подписка ЧС+ закончилась</h1>
+        <p>Перенаправляем на общую страницу оплаты WayPay.</p>
+        <a href={redirectUrl}>Перейти к оплате</a>
+      </div>
+    </div>
+  );
+};
 
 const SubscriptionGuard: React.FC<{
   children: React.ReactNode;
@@ -43,16 +69,8 @@ const SubscriptionGuard: React.FC<{
     hasPending: false,
   });
   const [isChecking, setIsChecking] = useState(true);
+  const [checkError, setCheckError] = useState(false);
   const [tariffType] = useState<TariffType>("blacklist_plus");
-  const [userData, setUserData] = useState<{
-    name: string;
-    phone: string;
-    id: string;
-  }>({
-    name: "",
-    phone: "",
-    id: "",
-  });
 
   useEffect(() => {
     loadUserData();
@@ -75,7 +93,6 @@ const SubscriptionGuard: React.FC<{
           phone: sessionInfo.client.phone || "",
           id: sessionInfo.client.id || "",
         };
-        setUserData(userData);
         onUserDataLoad(userData);
 
         if (isTestUserId(userData.id)) {
@@ -98,7 +115,6 @@ const SubscriptionGuard: React.FC<{
         phone: "",
         id: "",
       };
-      setUserData(userData);
       onUserDataLoad(userData);
       await checkSubscriptionStatus();
     }
@@ -107,6 +123,7 @@ const SubscriptionGuard: React.FC<{
   const checkSubscriptionStatus = async () => {
     try {
       setIsChecking(true);
+      setCheckError(false);
 
       const status = await subscriptionService.getStatus(tariffType);
 
@@ -139,28 +156,14 @@ const SubscriptionGuard: React.FC<{
           onSubscriptionCheck(newStatus);
         }
       } else {
-        const newStatus = {
-          hasActive: false,
-          hasPending: false,
-        };
-        setSubscriptionStatus(newStatus);
-        onSubscriptionCheck(newStatus);
+        setCheckError(true);
       }
     } catch (error) {
       console.error("Ошибка при проверке статуса подписки:", error);
-      const newStatus = {
-        hasActive: false,
-        hasPending: false,
-      };
-      setSubscriptionStatus(newStatus);
-      onSubscriptionCheck(newStatus);
+      setCheckError(true);
     } finally {
       setIsChecking(false);
     }
-  };
-
-  const handlePaymentSuccess = () => {
-    checkSubscriptionStatus();
   };
 
   if (isChecking) {
@@ -187,15 +190,20 @@ const SubscriptionGuard: React.FC<{
     );
   }
 
-  if (!subscriptionStatus.hasActive) {
+  if (checkError) {
     return (
-      <SubscriptionPage
-        tariffType={tariffType}
-        name={userData.name}
-        phone={userData.phone}
-        onPaymentSuccess={handlePaymentSuccess}
-      />
+      <div className="billing-redirect">
+        <div className="billing-redirect__card">
+          <h1>Не удалось проверить подписку</h1>
+          <p>Проверьте соединение и повторите попытку.</p>
+          <button type="button" onClick={() => void checkSubscriptionStatus()}>Повторить</button>
+        </div>
+      </div>
     );
+  }
+
+  if (!subscriptionStatus.hasActive) {
+    return <BillingRedirect />;
   }
 
   return <>{children}</>;
