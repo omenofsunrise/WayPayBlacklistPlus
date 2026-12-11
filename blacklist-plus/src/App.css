@@ -38,7 +38,7 @@
     display: none;
   }
 }
-.billing-redirect {
+.subscription-check-error {
   min-height: 100vh;
   padding: 24px;
   box-sizing: border-box;
@@ -48,7 +48,7 @@
   color: #202a3b;
 }
 
-.billing-redirect__card {
+.subscription-check-error__card {
   width: min(100%, 440px);
   padding: 34px;
   box-sizing: border-box;
@@ -59,21 +59,20 @@
   text-align: center;
 }
 
-.billing-redirect__card h1 {
+.subscription-check-error__card h1 {
   margin: 16px 0 8px;
   font-size: 22px;
   line-height: 1.3;
 }
 
-.billing-redirect__card p {
+.subscription-check-error__card p {
   margin: 0 0 22px;
   color: #7a8699;
   font-size: 14px;
   line-height: 1.5;
 }
 
-.billing-redirect__card a,
-.billing-redirect__card button {
+.subscription-check-error__card button {
   display: inline-flex;
   min-height: 42px;
   padding: 0 20px;
@@ -86,25 +85,9 @@
   font: inherit;
   font-size: 14px;
   font-weight: 500;
-  text-decoration: none;
   cursor: pointer;
 }
 
-.billing-redirect__card a:hover,
-.billing-redirect__card button:hover {
+.subscription-check-error__card button:hover {
   background: #006a73;
-}
-
-.billing-redirect__spinner {
-  width: 34px;
-  height: 34px;
-  margin: 0 auto;
-  border: 3px solid #dcefee;
-  border-top-color: #007d88;
-  border-radius: 50%;
-  animation: billing-redirect-spin 0.8s linear infinite;
-}
-
-@keyframes billing-redirect-spin {
-  to { transform: rotate(360deg); }
 }
