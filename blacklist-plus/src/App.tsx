@@ -24,7 +24,7 @@ import NotificationsPage from "./pages/NotificationsPage";
 import MaintenancePage from "./pages/MaintenancePage";
 import { isTestUserId } from "./utils/testUser";
 
-const BILLING_URL = import.meta.env.VITE_BILLING_URL || "https://waypay.one/billing";
+const BILLING_URL = import.meta.env.VITE_BILLING_URL || "https://web.waypay.one/billing";
 
 const BillingRedirect = () => {
   const [redirectUrl] = useState(() => {
